@@ -1,0 +1,6 @@
+{
+  "name": "ГеоОпора — Проверка координат столбов",
+  "description": "Сервис проверки координат установки столбов на карте OpenStreetMap с контролем шага 26 м, анализом зон радиуса 51 м и пересечений.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

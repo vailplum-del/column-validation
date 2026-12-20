@@ -1,0 +1,188 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitive helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidInviteCode(code) {
+      return code is string && code.size() >= 12 && code.size() <= 64 && code.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Verified owner email OR trusted /admins/{uid} lookup (never unverified email strings)
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'vailplum@me.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isRegistrationOpen() {
+      return !exists(/databases/$(database)/documents/app_settings/access) ||
+        get(/databases/$(database)/documents/app_settings/access).data.allowRegistration == true;
+    }
+
+    // Validation blueprint: UserAccount (shared across create & update)
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'login', 'role', 'status', 'checksCount', 'createdAt', 'lastActiveAt']) &&
+        data.keys().hasOnly(['uid', 'login', 'role', 'status', 'checksCount', 'createdAt', 'lastActiveAt']) &&
+        isValidId(data.uid) &&
+        data.login is string && data.login.size() >= 3 && data.login.size() <= 32 &&
+        data.login.matches('^[a-z0-9._-]+$') &&
+        data.role in ['user', 'admin'] &&
+        data.status in ['active', 'blocked'] &&
+        data.checksCount is int && data.checksCount >= 0 && data.checksCount <= 1000000 &&
+        data.createdAt is timestamp &&
+        data.lastActiveAt is timestamp;
+    }
+
+    // Validation blueprint: InviteLink (dedicated share links issued by owner)
+    function isValidInviteLink(data) {
+      return data.keys().hasAll(['code', 'label', 'status', 'usesCount', 'createdAt', 'lastUsedAt']) &&
+        data.keys().hasOnly(['code', 'label', 'status', 'usesCount', 'createdAt', 'lastUsedAt']) &&
+        isValidInviteCode(data.code) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+        data.status in ['active', 'revoked'] &&
+        data.usesCount is int && data.usesCount >= 0 && data.usesCount <= 1000000 &&
+        data.createdAt is timestamp &&
+        (data.lastUsedAt == null || data.lastUsedAt is timestamp);
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAccessSettings(data) {
+      return data.keys().hasAll(['allowRegistration', 'updatedAt']) &&
+        data.keys().hasOnly(['allowRegistration', 'contactNote', 'updatedAt']) &&
+        data.allowRegistration is bool &&
+        (!('contactNote' in data) || (data.contactNote is string && data.contactNote.size() <= 160)) &&
+        data.updatedAt is timestamp;
+    }
+
+    // Dedicated invite links (lookup by exact unguessable ID; listing/creating/revoking admin-only)
+    match /invite_links/{linkCode} {
+      allow get: if isValidInviteCode(linkCode);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidInviteCode(linkCode) &&
+        isValidInviteLink(incoming()) &&
+        incoming().code == linkCode &&
+        incoming().status == 'active' &&
+        incoming().usesCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().lastUsedAt == null;
+      allow update: if isValidInviteCode(linkCode) &&
+        isValidInviteLink(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['label', 'status'])
+          ) ||
+          (
+            existing().status == 'active' &&
+            incoming().label == existing().label &&
+            incoming().status == existing().status &&
+            incoming().usesCount == existing().usesCount + 1 &&
+            incoming().lastUsedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usesCount', 'lastUsedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidInviteCode(linkCode);
+    }
+
+    // Registered users (preserved for backwards compatibility)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        userId == request.auth.uid &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().lastActiveAt == request.time &&
+        incoming().checksCount == 1 &&
+        (
+          (incoming().role == 'user' && incoming().status == 'active' && isRegistrationOpen()) ||
+          isAdmin()
+        );
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().login == existing().login &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'role', 'lastActiveAt'])
+          ) ||
+          (
+            isOwner(userId) &&
+            existing().status == 'active' &&
+            incoming().role == existing().role &&
+            incoming().status == existing().status &&
+            incoming().lastActiveAt == request.time &&
+            incoming().checksCount >= existing().checksCount &&
+            incoming().checksCount <= existing().checksCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastActiveAt', 'checksCount'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Trusted admin marker collection
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) &&
+        isValidAdminRecord(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+
+    // Singleton access settings (optional owner contact note readable by visitors requesting a link)
+    match /app_settings/{settingId} {
+      allow get: if settingId == 'access';
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        settingId == 'access' &&
+        isValidAccessSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

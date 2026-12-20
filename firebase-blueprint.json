@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Account profile for a colleague registered via login and password (zero PII; synthetic login identifier only).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "login": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9._-]+$",
+          "description": "Normalized login identifier chosen by the user."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"],
+          "description": "Access role; always forced to 'user' on self-registration."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "blocked"],
+          "description": "Access state; blocked users are denied workspace access and writes."
+        },
+        "checksCount": {
+          "type": "integer",
+          "description": "Number of coordinate checks performed by this account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account was registered."
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest login or check activity."
+        }
+      },
+      "required": ["uid", "login", "role", "status", "checksCount", "createdAt", "lastActiveAt"]
+    },
+    "InviteLink": {
+      "title": "InviteLink",
+      "description": "Owner-issued dedicated invite link granting access to run coordinate checks and exports without login/password.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unguessable random link code matching the document ID."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Human-readable note identifying who received this dedicated link."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"],
+          "description": "Active links allow full usage; revoked links fall back to read-only demo view."
+        },
+        "usesCount": {
+          "type": "integer",
+          "description": "Number of activations and checks recorded for this dedicated link."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the link was issued."
+        },
+        "lastUsedAt": {
+          "type": ["string", "null"],
+          "format": "date-time",
+          "description": "Server timestamp of the latest usage via this link."
+        }
+      },
+      "required": ["code", "label", "status", "usesCount", "createdAt", "lastUsedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted marker document granting admin privileges to a UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin user UID matching the document ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "AccessSettings": {
+      "title": "AccessSettings",
+      "description": "Global access settings managed strictly by the owner admin, including optional contact note for requesting a link.",
+      "type": "object",
+      "properties": {
+        "allowRegistration": {
+          "type": "boolean",
+          "description": "Whether new colleague signups via login and password are open."
+        },
+        "contactNote": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional owner-provided contact instruction shown to visitors requesting a dedicated link."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest settings update."
+        }
+      },
+      "required": ["allowRegistration", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Registered user accounts, activity timestamps, and access status."
+    },
+    "/invite_links/{linkCode}": {
+      "schema": { "$ref": "#/entities/InviteLink" },
+      "description": "Owner-issued dedicated links enabling coordinate checks and exports."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin privilege lookup collection."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AccessSettings" },
+      "description": "Singleton access control settings document (settingId='access')."
+    }
+  }
+}
