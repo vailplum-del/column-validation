@@ -12,9 +12,13 @@ import { geodesicInverse } from './geodesy';
 const DEG_TO_RAD = Math.PI / 180;
 
 const OVERPASS_ENDPOINTS = [
+  'https://overpass.openstreetmap.fr/api/interpreter',
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.vk.com/osm/tools/overpass/api/interpreter',
 ];
+
+const OSM_MAP_API_BASE = 'https://api.openstreetmap.org/api/0.6/map.json';
 
 const CATEGORY_LABEL_MAP: Record<RestrictedCategory, string> = RESTRICTED_CATEGORIES.reduce(
   (acc, item) => {
@@ -48,7 +52,7 @@ const KINDERGARTEN_NAME_RE =
   /(детск\w*\s*сад|дет\.?\s*сад|детсад|д\/с\b|доу\b|мдоу\b|мбдоу\b|мадоу\b|гбдоу\b|ндоу\b|чдоу\b|ясли[- ]?сад|ясли\b|кристаллик|kindergarten|preschool|nursery)/i;
 
 const PLAYGROUND_NAME_RE =
-  /(детск\w*\s*площад|игров\w*\s*площад|песочниц|карусел|качел|горк[аи]\b|детск\w*\s*городок|playground)/i;
+  /(детск\w*\s*(площад|зон|городок)|игров\w*\s*(площад|зон|комплекс|городок)|песочниц|карусел|качел|балансир|качал|горк[аи]\b|лазалк|seesaw|springy|climbingframe|playhouse|zipwire|balance[_\s-]*beam|playground|play[_\s-]*area)/i;
 
 const SPORTS_GROUND_NAME_RE =
   /(спорт\w*\s*площад|спортплощад|спортивн\w*\s*(площад|комплекс|центр|зал|школ|ядро|корт)|воркаут|workout|турник|тренаж[её]р|баскетбольн|волейбольн|футбольн|мини[- ]?футбол|хоккейн|корт\b|стадион|дюсш|сдюсшор|фок\b|фск\b|физкультурн|спортзал|площадк\w*\s*для\s*игр)/i;
@@ -109,12 +113,14 @@ function classifyTags(tags: Record<string, string>): RestrictedCategory | null {
     return 'law_enforcement';
   }
 
-  // 2. Playgrounds, sandpits, carousels, seesaws
+  // 2. Playgrounds, seesaws, sandpits, carousels, swings
   if (
     leisure === 'playground' ||
+    leisure === 'play_area' ||
     amenity === 'playground' ||
     landuse === 'playground' ||
     Boolean(tags.playground) ||
+    Boolean(tags['playground:theme']) ||
     (!tags.shop && PLAYGROUND_NAME_RE.test(nameCombined))
   ) {
     return 'playground';
@@ -192,10 +198,15 @@ function summarizeTags(tags: Record<string, string>, category: RestrictedCategor
   const parts: string[] = [];
   if (tags.playground) {
     const pg = tags.playground.toLowerCase();
-    if (pg.includes('sand')) parts.push('песочница');
+    if (pg.includes('seesaw') || pg.includes('teeter')) parts.push('качели-балансир');
+    else if (pg.includes('sand')) parts.push('песочница');
     else if (pg.includes('carousel') || pg.includes('roundabout')) parts.push('карусель');
     else if (pg.includes('swing')) parts.push('качели');
     else if (pg.includes('slide')) parts.push('горка');
+    else if (pg.includes('springy')) parts.push('качалка');
+    else if (pg.includes('climbing')) parts.push('лазалка');
+    else if (pg.includes('playhouse')) parts.push('игровой домик');
+    else if (pg.includes('balance')) parts.push('балансир');
     else parts.push(`элемент: ${tags.playground}`);
   }
   if (tags.amenity) parts.push(tags.amenity);
@@ -475,8 +486,9 @@ function buildTagOverpassQuery(bboxes: BoundingBox[]): string {
       `  nwr["amenity"~"^(school|college|university|kindergarten|preschool|nursery|childcare|prep_school|music_school|language_school|dancing_school|art_school|training|police|courthouse|prison|grave_yard|dojo|playground|sports_centre|sports_hall|youth_centre)$"](${b});`,
       `  nwr["building"~"^(school|college|university|kindergarten|military|sports_hall|sports_centre|stadium)$"](${b});`,
       `  nwr["landuse"~"^(education|cemetery|military|recreation_ground|winter_sports|playground)$"](${b});`,
-      `  nwr["leisure"~"^(playground|pitch|sports_centre|sports_pitch|fitness_station|fitness_centre|track|stadium|ice_rink|sports_hall)$"](${b});`,
+      `  nwr["leisure"~"^(playground|play_area|pitch|sports_centre|sports_pitch|fitness_station|fitness_centre|track|stadium|ice_rink|sports_hall)$"](${b});`,
       `  nwr["playground"](${b});`,
+      `  nwr["playground:theme"](${b});`,
       `  nwr["fitness_station"](${b});`,
       `  nwr["club"="sport"](${b});`,
       `  nwr["sport"](${b});`,
@@ -505,7 +517,7 @@ function buildNameRegexOverpassQuery(bboxes: BoundingBox[]): string {
     const b = `${bbox.south},${bbox.west},${bbox.north},${bbox.east}`;
     statements.push(
       `  nwr["name"~"МВД|ОВД|ОМВД|УМВД|УВД|ГУВД|ГИБДД|ГАИ|ФСБ|ФСО|УКОН|ФСКН|Росгвард|ОМОН|СОБР|Следственн|Прокурат|Полици|Военком",i](${b});`,
-      `  nwr["name"~"детск.*(сад|центр|клуб|студ|развив|школ|кружок|секци|творч|площад|городок)|дет\\.?[[:space:]]*сад|детсад|д/с|мдоу|мбдоу|мадоу|гбдоу|чдоу|кристаллик|игров.*площад|песочниц|карусел|качел|центр[[:space:]]+развити|развивающ|монтессори|логопед|продл[её]нк|ясли|лицей|гимнази|колледж|кладбищ|мемориал",i](${b});`,
+      `  nwr["name"~"детск.*(сад|центр|клуб|студ|развив|школ|кружок|секци|творч|площад|городок|зон)|дет\\.?[[:space:]]*сад|детсад|д/с|мдоу|мбдоу|мадоу|гбдоу|чдоу|кристаллик|игров.*(площад|зон|комплекс|городок)|песочниц|карусел|качел|балансир|seesaw|центр[[:space:]]+развити|развивающ|монтессори|логопед|продл[её]нк|ясли|лицей|гимнази|колледж|кладбищ|мемориал",i](${b});`,
       `  nwr["name"~"спорт.*площад|спортплощад|спортивн.*(площад|комплекс|центр|зал|корт)|воркаут|workout|турник|тренаж[её]р|баскетбольн|волейбольн|футбольн|хоккейн|корт|стадион|дюсш|сдюсшор|фок|фск|физкультурн|спортзал",i](${b});`
     );
   }
@@ -542,6 +554,7 @@ async function runOverpassElementsRace(
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          Accept: 'application/json',
         },
         body: `data=${encodeURIComponent(query)}`,
         signal: controllers[i].signal,
@@ -551,8 +564,18 @@ async function runOverpassElementsRace(
         throw new Error(`Код ответа сервера: ${response.status}`);
       }
 
-      const data = (await response.json()) as { elements?: OverpassElement[] };
-      return Array.isArray(data.elements) ? data.elements : [];
+      const rawText = await response.text();
+      const trimmed = rawText.trimStart();
+      if (!trimmed.startsWith('{')) {
+        // Broken mirrors (e.g. kumi.systems) can return HTTP 200 with an XML/HTML error page
+        throw new Error('Сервер вернул некорректный ответ вместо JSON');
+      }
+
+      const data = JSON.parse(trimmed) as { elements?: OverpassElement[] };
+      if (!Array.isArray(data.elements)) {
+        throw new Error('Некорректная структура данных Overpass');
+      }
+      return data.elements;
     });
 
     const winner = await Promise.any(requests);
@@ -590,13 +613,158 @@ async function runOverpassRace(
   return results;
 }
 
+interface OsmApiRawElement {
+  type: 'node' | 'way' | 'relation';
+  id: number;
+  lat?: number;
+  lon?: number;
+  nodes?: number[];
+  members?: Array<{ type: 'node' | 'way' | 'relation'; ref: number; role?: string }>;
+  tags?: Record<string, string>;
+}
+
+function convertOsmApiElementsToOverpass(raw: OsmApiRawElement[]): OverpassElement[] {
+  const nodeCoords = new Map<number, OverpassCoord>();
+  const wayGeoms = new Map<number, OverpassCoord[]>();
+
+  for (const el of raw) {
+    if (el.type === 'node' && typeof el.lat === 'number' && typeof el.lon === 'number') {
+      nodeCoords.set(el.id, { lat: el.lat, lon: el.lon });
+    }
+  }
+
+  const out: OverpassElement[] = [];
+
+  for (const el of raw) {
+    if (el.type === 'node') {
+      if (el.tags && typeof el.lat === 'number' && typeof el.lon === 'number') {
+        out.push({
+          type: 'node',
+          id: el.id,
+          lat: el.lat,
+          lon: el.lon,
+          tags: el.tags,
+        });
+      }
+      continue;
+    }
+
+    if (el.type === 'way' && Array.isArray(el.nodes)) {
+      const geometry: OverpassCoord[] = [];
+      for (const nid of el.nodes) {
+        const pt = nodeCoords.get(nid);
+        if (pt) geometry.push(pt);
+      }
+      if (geometry.length >= 2) {
+        wayGeoms.set(el.id, geometry);
+      }
+      if (el.tags && geometry.length >= 2) {
+        out.push({
+          type: 'way',
+          id: el.id,
+          tags: el.tags,
+          geometry,
+        });
+      }
+    }
+  }
+
+  for (const el of raw) {
+    if (el.type === 'relation' && el.tags && Array.isArray(el.members)) {
+      const members: OverpassMember[] = [];
+      for (const m of el.members) {
+        if (m.type === 'way') {
+          const geom = wayGeoms.get(m.ref);
+          if (geom) {
+            members.push({ type: 'way', role: m.role, geometry: geom });
+          }
+        } else if (m.type === 'node') {
+          const pt = nodeCoords.get(m.ref);
+          if (pt) {
+            members.push({ type: 'node', role: m.role, lat: pt.lat, lon: pt.lon });
+          }
+        }
+      }
+      if (members.length > 0) {
+        out.push({
+          type: 'relation',
+          id: el.id,
+          tags: el.tags,
+          members,
+        });
+      }
+    }
+  }
+
+  return out;
+}
+
+async function fetchRestrictedPlacesFromOsmApiFallback(
+  bboxes: BoundingBox[],
+  signal?: AbortSignal
+): Promise<RestrictedPlace[]> {
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  signal?.addEventListener('abort', onExternalAbort, { once: true });
+  const timeoutId = window.setTimeout(() => controller.abort(), 14000);
+
+  try {
+    const safeBoxes = bboxes.slice(0, 6).filter((b) => {
+      const latSpan = Math.abs(b.north - b.south);
+      const lonSpan = Math.abs(b.east - b.west);
+      return latSpan > 0 && lonSpan > 0 && latSpan * lonSpan <= 0.02;
+    });
+    if (safeBoxes.length === 0) {
+      throw new Error('Область поиска слишком велика для резервного запроса');
+    }
+
+    const batches = await Promise.all(
+      safeBoxes.map(async (b) => {
+        const url = `${OSM_MAP_API_BASE}?bbox=${b.west},${b.south},${b.east},${b.north}`;
+        const res = await fetch(url, {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new Error(`Код ответа OSM API: ${res.status}`);
+        }
+        const data = (await res.json()) as { elements?: OsmApiRawElement[] };
+        return Array.isArray(data.elements) ? data.elements : [];
+      })
+    );
+
+    const allOverpassElements = batches.flatMap((batch) =>
+      convertOsmApiElementsToOverpass(batch)
+    );
+    const seen = new Set<string>();
+    const results: RestrictedPlace[] = [];
+    for (const el of allOverpassElements) {
+      const mapped = elementToRestrictedPlace(el);
+      if (!mapped) continue;
+      if (seen.has(mapped.id)) continue;
+      seen.add(mapped.id);
+      results.push(mapped);
+    }
+
+    return upgradePlacesWithEnclosingElements(results, allOverpassElements);
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
 export async function fetchRestrictedPlacesFromOSM(
   bboxOrBoxes: BoundingBox | BoundingBox[],
   signal?: AbortSignal
 ): Promise<RestrictedPlace[]> {
   const bboxes = Array.isArray(bboxOrBoxes) ? bboxOrBoxes : [bboxOrBoxes];
   if (bboxes.length === 0) return [];
-  return runOverpassRace(buildTagOverpassQuery(bboxes), 11000, signal);
+  try {
+    return await runOverpassRace(buildTagOverpassQuery(bboxes), 11000, signal);
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    return await fetchRestrictedPlacesFromOsmApiFallback(bboxes, signal);
+  }
 }
 
 /**
@@ -751,7 +919,13 @@ out geom;
 
   const elements = await runOverpassElementsRace(query, 9500, signal);
   if (elements.length === 0) return places;
+  return upgradePlacesWithEnclosingElements(places, elements);
+}
 
+function upgradePlacesWithEnclosingElements(
+  places: RestrictedPlace[],
+  elements: OverpassElement[]
+): RestrictedPlace[] {
   interface EnclosingCandidate {
     rings: Array<Array<[number, number]>>;
     areaSqm: number;
@@ -776,9 +950,10 @@ out geom;
 
     const isSite =
       Boolean(tags.playground) ||
+      Boolean(tags['playground:theme']) ||
       Boolean(tags.fitness_station) ||
       Boolean(tags.sport) ||
-      /^(playground|pitch|sports_centre|sports_pitch|fitness_station|fitness_centre|track|stadium|ice_rink|sports_hall)$/.test(
+      /^(playground|play_area|pitch|sports_centre|sports_pitch|fitness_station|fitness_centre|track|stadium|ice_rink|sports_hall)$/.test(
         leisure
       ) ||
       /^(school|college|university|kindergarten|preschool|nursery|police|courthouse|prison|grave_yard|sports_centre|sports_hall|playground)$/.test(

@@ -1175,7 +1175,7 @@ export function Sidebar({
               <div className="grid grid-cols-2 gap-2">
                 <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 p-1.5">
                   <img
-                    src="/assets/aistudio/________________-_1_5328f1f3.PNG"
+                    src="./assets/aistudio/________________-_1_5328f1f3.PNG"
                     alt="Спортплощадка на зелёной зоне"
                     className="h-8 w-10 shrink-0 rounded object-cover border border-slate-200"
                   />
@@ -1185,7 +1185,7 @@ export function Sidebar({
                 </div>
                 <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 p-1.5">
                   <img
-                    src="/assets/aistudio/________________-_4_cea850e4.PNG"
+                    src="./assets/aistudio/________________-_4_cea850e4.PNG"
                     alt="Спортивная площадка и воркаут"
                     className="h-8 w-10 shrink-0 rounded object-cover border border-slate-200"
                   />
@@ -1195,7 +1195,7 @@ export function Sidebar({
                 </div>
                 <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 p-1.5">
                   <img
-                    src="/assets/aistudio/________________-_3_8a1d6f64.PNG"
+                    src="./assets/aistudio/________________-_3_8a1d6f64.PNG"
                     alt="Детская игровая площадка"
                     className="h-8 w-10 shrink-0 rounded object-cover border border-slate-200"
                   />
@@ -1205,12 +1205,32 @@ export function Sidebar({
                 </div>
                 <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 p-1.5">
                   <img
-                    src="/assets/aistudio/________________-2_6731465f.PNG"
+                    src="./assets/aistudio/________________-2_6731465f.PNG"
                     alt="Детский сад"
                     className="h-8 w-10 shrink-0 rounded object-cover border border-slate-200"
                   />
                   <span className="text-[10px] leading-tight text-slate-700">
                     Детские сады (в т.ч. д/с)
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 p-1.5">
+                  <img
+                    src="./assets/aistudio/________________-_1_b8b0299b.PNG"
+                    alt="Качели-балансир во дворе"
+                    className="h-8 w-10 shrink-0 rounded object-cover border border-slate-200"
+                  />
+                  <span className="text-[10px] leading-tight text-slate-700">
+                    Качели-балансир и игровые зоны
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/70 p-1.5">
+                  <img
+                    src="./assets/aistudio/________________-2_6c9ce823.PNG"
+                    alt="Детская площадка в зелёных границах"
+                    className="h-8 w-10 shrink-0 rounded object-cover border border-slate-200"
+                  />
+                  <span className="text-[10px] leading-tight text-slate-700">
+                    Площадки с качелями (в границах)
                   </span>
                 </div>
               </div>

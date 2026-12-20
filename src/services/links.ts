@@ -81,12 +81,15 @@ export function extractInviteCode(raw: string): string | null {
 
 const DEV_ORIGIN = 'https://ais-dev-vgkgqqlomlzwn7msy3r6hx-646717596137.asia-northeast1.run.app';
 const SHARED_ORIGIN = 'https://ais-pre-vgkgqqlomlzwn7msy3r6hx-646717596137.asia-northeast1.run.app';
+const GITHUB_PAGES_BASE = 'https://vailplum-del.github.io/column-validation';
 
 export function getPublicOrigin(): string {
-  if (window.location.origin === DEV_ORIGIN) {
-    return SHARED_ORIGIN;
+  const origin = window.location.origin;
+  if (origin === DEV_ORIGIN || origin === SHARED_ORIGIN) {
+    return GITHUB_PAGES_BASE;
   }
-  return window.location.origin;
+  const path = window.location.pathname.replace(/\/index\.html$/i, '').replace(/\/+$/, '');
+  return `${origin}${path}`;
 }
 
 export function buildGuestUrl(): string {
