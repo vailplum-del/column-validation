@@ -20,11 +20,25 @@ import {
   TOLERANCE_OPTIONS,
   ZONE_RADIUS_METERS,
 } from '../types/geo';
-import { formatArea, formatCoord, formatMeters } from '../utils/geodesy';
+import {
+  buildYandexMapsUrl,
+  formatArea,
+  formatCoord,
+  formatMeters,
+} from '../utils/geodesy';
 import {
   computeRestrictedOverlapShapes,
   getRestrictedCategoryLabel,
 } from '../utils/restricted';
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 interface PoleMapProps {
   points: PolePoint[];
@@ -98,6 +112,12 @@ const CATEGORY_ICON_SVG: Record<RestrictedCategory, string> = {
   // Law enforcement / security
   law_enforcement:
     '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2.5l8 3.2v5.8c0 5-3.4 9.1-8 10.5-4.6-1.4-8-5.5-8-10.5V5.7L12 2.5zm0 4.5l-4 1.6v2.9c0 2.9 1.7 5.5 4 6.6 2.3-1.1 4-3.7 4-6.6V8.6L12 7z"/></svg>',
+  // Medical & social facilities
+  medical_social:
+    '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M9.5 3.5h5v6h6v5h-6v6h-5v-6h-6v-5h6v-6z"/></svg>',
+  // Religious buildings (temple / church / mosque / chapel)
+  religious:
+    '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2.2l1.6 2.6c1.9 1.1 3.4 2.7 3.9 4.7H6.5c.5-2 2-3.6 3.9-4.7L12 2.2zM4.5 11.2h15V21h-5v-4.2a2.5 2.5 0 0 0-5 0V21h-5v-9.8z"/></svg>',
 };
 
 // Categories corresponding to the 4 uploaded map icons — always highlighted with a bright circle around the sign
@@ -613,10 +633,17 @@ export function PoleMap({
           place.geometryType === 'polygon'
             ? 'Учитывается вся область внутри границ'
             : 'Точечный объект на карте';
-        const tooltipHtml = `<div class="font-semibold">${place.name}</div>
+        const safePlaceName = escapeHtml(place.name);
+        const yandexPlaceUrl = buildYandexMapsUrl(place.center[0], place.center[1], 19);
+        const tooltipHtml = `<div class="font-semibold">${safePlaceName}</div>
           <div class="text-[11px] ${isConflict ? 'text-pink-300 font-medium' : 'text-slate-300'} mt-0.5">${catLabel} · ${srcLabel}</div>
           <div class="text-[11px] text-slate-300 mt-0.5">${areaNote}</div>
           ${isConflict ? '<div class="text-[11px] text-pink-200 font-semibold mt-0.5">Зона 51 м заходит за границы объекта (недопустимо)</div>' : '<div class="text-[11px] text-slate-400 mt-0.5">Вне зоны 51 м от опор</div>'}`;
+        const popupHtml = `<div style="min-width:190px;font-family:Manrope,system-ui,sans-serif;font-size:12px;line-height:1.35">
+          <div style="font-weight:700;color:#0f172a">${safePlaceName}</div>
+          <div style="color:${isConflict ? '#be185d' : '#475569'};margin-top:2px;font-size:11px">${catLabel} · ${srcLabel}</div>
+          <a href="${yandexPlaceUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 10px;border-radius:6px;border:1px solid #fcd34d;background:#fffbeb;color:#dc2626;font-weight:600;font-size:11px;text-decoration:none">Я · Открыть в Яндекс Картах</a>
+        </div>`;
 
         if (place.geometryType === 'polygon' && place.rings.length > 0) {
           place.rings.forEach((ring) => {
@@ -640,6 +667,7 @@ export function PoleMap({
               dashArray: isConflict ? undefined : '3 3',
             });
             poly.bindTooltip(tooltipHtml, { className: 'geo-tooltip', sticky: true });
+            poly.bindPopup(popupHtml);
             restrictedLayer.addLayer(poly);
             if (isConflict) {
               conflictPolygons.push(poly);
@@ -662,6 +690,7 @@ export function PoleMap({
               opacity: isConflict ? 1 : 0.65,
             });
             pl.bindTooltip(tooltipHtml, { className: 'geo-tooltip', sticky: true });
+            pl.bindPopup(popupHtml);
             restrictedLayer.addLayer(pl);
           });
         } else if (place.geometryType === 'point' && isConflict) {
@@ -684,6 +713,7 @@ export function PoleMap({
             interactive: true,
           });
           halo.bindTooltip(tooltipHtml, { className: 'geo-tooltip', sticky: true });
+          halo.bindPopup(popupHtml);
           restrictedLayer.addLayer(haloOuter);
           restrictedLayer.addLayer(halo);
         }
@@ -720,6 +750,7 @@ export function PoleMap({
             direction: 'top',
             offset: [0, -(size / 2 + 2)],
           });
+          pin.bindPopup(popupHtml);
           restrictedLayer.addLayer(pin);
         }
       };
@@ -998,8 +1029,11 @@ export function PoleMap({
         }),
       });
 
+      const safePoleName = escapeHtml(p.name);
+      const yandexPoleUrl = buildYandexMapsUrl(p.lat, p.lon, 18);
+
       marker.bindTooltip(
-        `<div class="font-semibold">${idx + 1}. ${p.name}</div>
+        `<div class="font-semibold">${idx + 1}. ${safePoleName}</div>
          <div class="font-mono text-[11px] text-slate-300 mt-0.5 tabular-nums">${formatCoord(p.lat, 6)}, ${formatCoord(p.lon, 6)}</div>
          ${
            z?.hasRestrictedConflict
@@ -1011,8 +1045,15 @@ export function PoleMap({
              ? 'Зона 51 м: без пересечений'
              : `Зона 51 м: пересечений ${z?.overlapCount ?? 0}`
          }</div>
-         <div class="text-[10px] text-slate-400 mt-1">Перетащите для смещения точки</div>`,
+         <div class="text-[10px] text-slate-400 mt-1">Клик — открыть в Яндекс Картах · перетаскивание — сдвиг</div>`,
         { className: 'geo-tooltip', direction: 'top', offset: [0, -14] }
+      );
+      marker.bindPopup(
+        `<div style="min-width:190px;font-family:Manrope,system-ui,sans-serif;font-size:12px;line-height:1.35">
+          <div style="font-weight:700;color:#0f172a">${idx + 1}. ${safePoleName}</div>
+          <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:#475569;margin-top:2px">${formatCoord(p.lat, 6)}, ${formatCoord(p.lon, 6)}</div>
+          <a href="${yandexPoleUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 10px;border-radius:6px;border:1px solid #fcd34d;background:#fffbeb;color:#dc2626;font-weight:600;font-size:11px;text-decoration:none">Я · Открыть в Яндекс Картах</a>
+        </div>`
       );
 
       marker.on('click', (e) => {

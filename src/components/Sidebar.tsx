@@ -24,7 +24,7 @@ import {
   TARGET_DISTANCE_METERS,
   ZONE_RADIUS_METERS,
 } from '../types/geo';
-import { formatArea, formatCoord, formatMeters } from '../utils/geodesy';
+import { buildYandexMapsUrl, formatArea, formatCoord, formatMeters } from '../utils/geodesy';
 import { parseCoordinatesInput } from '../utils/parser';
 import { getRestrictedCategoryLabel } from '../utils/restricted';
 
@@ -738,7 +738,18 @@ export function Sidebar({
                             </div>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-0.5 opacity-70 group-hover:opacity-100">
+                          <div className="flex shrink-0 items-center gap-0.5 opacity-80 group-hover:opacity-100">
+                            <a
+                              href={buildYandexMapsUrl(p.lat, p.lon)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex h-5 w-5 items-center justify-center rounded border border-amber-300 bg-amber-50 text-[10px] font-bold text-red-600 hover:bg-amber-100 transition-colors"
+                              aria-label="Открыть точку в Яндекс Картах"
+                              title="Открыть в Яндекс Картах"
+                            >
+                              Я
+                            </a>
                             <button
                               type="button"
                               disabled={idx === 0}
@@ -1132,15 +1143,13 @@ export function Sidebar({
                   {analysis.restrictedConflicts.map((c) => {
                     const isSel = selectedId === c.id;
                     return (
-                      <li key={c.id}>
-                        <button
-                          type="button"
-                          onClick={() => onSelectRestrictedConflict(c.id)}
-                          className={`flex w-full items-start justify-between gap-2 px-4 py-2.5 text-left transition-colors cursor-pointer ${
-                            isSel ? 'bg-pink-100' : 'hover:bg-pink-100/60'
-                          }`}
-                        >
-                          <div className="min-w-0">
+                      <li key={c.id} className={isSel ? 'bg-pink-100' : 'hover:bg-pink-100/60'}>
+                        <div className="flex items-start justify-between gap-2 px-4 py-2.5">
+                          <button
+                            type="button"
+                            onClick={() => onSelectRestrictedConflict(c.id)}
+                            className="min-w-0 flex-1 text-left transition-colors cursor-pointer"
+                          >
                             <div className="text-xs font-semibold text-pink-950 truncate">
                               Опора {c.pointIndex} → {c.placeName}
                             </div>
@@ -1148,11 +1157,24 @@ export function Sidebar({
                               {getRestrictedCategoryLabel(c.category)} ·{' '}
                               {c.source === 'osm' ? 'Карта' : 'Вручную'}
                             </div>
+                          </button>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <a
+                              href={buildYandexMapsUrl(c.nearestCoord[0], c.nearestCoord[1], 19)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex h-5 w-5 items-center justify-center rounded border border-amber-300 bg-amber-50 text-[10px] font-bold text-red-600 hover:bg-amber-100 transition-colors"
+                              aria-label="Проверить место в Яндекс Картах"
+                              title="Проверить место в Яндекс Картах"
+                            >
+                              Я
+                            </a>
+                            <span className="font-mono text-xs font-semibold tabular-nums text-pink-700">
+                              {c.isInside ? 'Внутри' : formatMeters(c.distance, 1)}
+                            </span>
                           </div>
-                          <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-pink-700">
-                            {c.isInside ? 'Внутри' : formatMeters(c.distance, 1)}
-                          </span>
-                        </button>
+                        </div>
                       </li>
                     );
                   })}
@@ -1236,7 +1258,7 @@ export function Sidebar({
               </div>
             </div>
 
-            {/* 7 Category filters */}
+            {/* 9 Category filters */}
             <div className="border-b border-slate-200 px-4 py-3">
               <div className="text-[11px] font-semibold text-slate-700 mb-2">
                 Контролируемые категории

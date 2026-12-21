@@ -12,7 +12,9 @@ export type RestrictedCategory =
   | 'playground'
   | 'sports_ground'
   | 'memorial_cemetery'
-  | 'law_enforcement';
+  | 'law_enforcement'
+  | 'medical_social'
+  | 'religious';
 
 export interface RestrictedCategoryMeta {
   id: RestrictedCategory;
@@ -63,6 +65,18 @@ export const RESTRICTED_CATEGORIES: RestrictedCategoryMeta[] = [
     label: 'МВД, ОВД, ГИБДД, ФСБ, УКОН и другие правоохранительные и силовые структуры',
     shortLabel: 'Силовые структуры',
     description: 'Полиция, ведомственные объекты, суды, военные и правоохранительные учреждения',
+  },
+  {
+    id: 'medical_social',
+    label: 'Больницы, поликлиники, диспансеры, роддома, медцентры, интернаты, детские дома, общежития',
+    shortLabel: 'Медицина и соц.',
+    description: 'Медицинские учреждения, диспансеры, роддома, интернаты, детдома и общежития',
+  },
+  {
+    id: 'religious',
+    label: 'Храмы, церкви, мечети, часовни, синагоги и монастыри',
+    shortLabel: 'Религиозные',
+    description: 'Религиозные сооружения и их ограждённые территории',
   },
 ];
 

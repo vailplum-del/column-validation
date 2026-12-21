@@ -74,6 +74,8 @@ const ALL_CATEGORIES_ON: Record<RestrictedCategory, boolean> = {
   sports_ground: true,
   memorial_cemetery: true,
   law_enforcement: true,
+  medical_social: true,
+  religious: true,
 };
 
 function loadInitialPoints(): PolePoint[] {
@@ -144,7 +146,20 @@ function getInitialInviteCandidate(): { code: string; fromUrl: boolean } | null 
   return null;
 }
 
+function isGuestOnlyView(): boolean {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('guest') || params.has('clean')) return true;
+    if (/\.github\.io$/i.test(window.location.hostname)) return true;
+  } catch {
+    // Ignore
+  }
+  return false;
+}
+
 export default function App() {
+  const showOwnerControls = useMemo(() => !isGuestOnlyView(), []);
+
   // Optional owner auth (visitors do NOT need to sign in)
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -217,8 +232,13 @@ export default function App() {
     return false;
   }, [hasFullAccess]);
 
-  // Listen to optional owner Firebase Auth session
+  // Listen to optional owner Firebase Auth session (only in owner workspace)
   useEffect(() => {
+    if (!showOwnerControls) {
+      setIsAdmin(false);
+      setAuthUser(null);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, async (user) => {
       setAuthUser(user);
       if (!user) {
@@ -237,7 +257,7 @@ export default function App() {
       }
     });
     return unsub;
-  }, [notify]);
+  }, [showOwnerControls, notify]);
 
   // Load public contact note & validate any invite link in URL or localStorage
   useEffect(() => {
@@ -925,33 +945,37 @@ export default function App() {
                     Обновить
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setGuestAccessModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 active:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    title="Пригласительная ссылка и выдача ключа активации"
-                  >
-                    <Link2 className="h-4 w-4" />
-                    Гостям
-                  </button>
+                  {showOwnerControls && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setGuestAccessModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 active:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        title="Пригласительная ссылка и выдача ключа активации"
+                      >
+                        <Link2 className="h-4 w-4" />
+                        Гостям
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isAdmin) {
-                        setMainTab('admin');
-                      } else {
-                        void handleOwnerSignIn();
-                      }
-                    }}
-                    className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      isActive
-                        ? 'bg-emerald-600 ring-2 ring-emerald-300'
-                        : 'bg-emerald-500 hover:bg-emerald-600'
-                    }`}
-                  >
-                    {label}
-                  </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (isAdmin) {
+                            setMainTab('admin');
+                          } else {
+                            void handleOwnerSignIn();
+                          }
+                        }}
+                        className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          isActive
+                            ? 'bg-emerald-600 ring-2 ring-emerald-300'
+                            : 'bg-emerald-500 hover:bg-emerald-600'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    </>
+                  )}
                 </div>
               );
             }
@@ -997,28 +1021,30 @@ export default function App() {
             Импорт
           </button>
 
-          {isAdmin && authUser ? (
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Выйти из режима владельца"
-              aria-label="Выйти из режима владельца"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Выйти</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void handleOwnerSignIn(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Вход для владельца сервиса"
-              aria-label="Вход для владельца сервиса"
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Владелец</span>
-            </button>
+          {showOwnerControls && (
+            isAdmin && authUser ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Выйти из режима владельца"
+                aria-label="Выйти из режима владельца"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Выйти</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleOwnerSignIn(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Вход для владельца сервиса"
+                aria-label="Вход для владельца сервиса"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Владелец</span>
+              </button>
+            )
           )}
         </div>
       </header>
@@ -1148,7 +1174,7 @@ export default function App() {
           </div>
         )}
 
-        {mainTab === 'admin' && isAdmin && (
+        {mainTab === 'admin' && showOwnerControls && isAdmin && (
           <div className="h-full w-full overflow-y-auto custom-scroll bg-slate-50">
             <AdminPanel
               onNotify={notify}
@@ -1169,12 +1195,13 @@ export default function App() {
       <LinkRequiredModal
         open={linkModalOpen}
         contactNote={contactNote}
+        hideOwnerLogin={!showOwnerControls}
         onClose={() => setLinkModalOpen(false)}
         onActivateCode={handleActivateInviteCode}
         onOwnerSignIn={() => handleOwnerSignIn(true)}
       />
 
-      {guestAccessModalOpen && (
+      {showOwnerControls && guestAccessModalOpen && (
         <div
           className="no-print fixed inset-0 z-[2050] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[1px]"
           onClick={() => setGuestAccessModalOpen(false)}

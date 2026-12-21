@@ -7,7 +7,7 @@ import {
   TARGET_DISTANCE_METERS,
   ZONE_RADIUS_METERS,
 } from '../types/geo';
-import { formatMeters } from '../utils/geodesy';
+import { buildYandexMapsUrl, formatMeters } from '../utils/geodesy';
 import { getRestrictedCategoryLabel } from '../utils/restricted';
 
 type FilterMode = 'all' | 'short' | 'exact' | 'long' | 'restricted' | 'isolated';
@@ -279,10 +279,20 @@ export function DataTableView({
                         : `Пересечений: ${zone?.overlapCount ?? 0}`}
                     </td>
                     <td className="pl-2 pr-4 text-right whitespace-nowrap">
+                      <a
+                        href={buildYandexMapsUrl(point.lat, point.lon)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mr-1 inline-flex h-6 w-6 items-center justify-center rounded border border-amber-300 bg-amber-50 align-middle text-[10px] font-bold text-red-600 hover:bg-amber-100 transition-colors"
+                        title="Открыть в Яндекс Картах"
+                        aria-label="Открыть в Яндекс Картах"
+                      >
+                        Я
+                      </a>
                       <button
                         type="button"
                         onClick={() => onFocusOnMap(point.id)}
-                        className="inline-flex items-center justify-center rounded p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
+                        className="inline-flex items-center justify-center rounded p-1.5 align-middle text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer"
                         title="Показать на карте"
                         aria-label="Показать на карте"
                       >

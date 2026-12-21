@@ -40,6 +40,8 @@ const DEFAULT_NAMES: Record<RestrictedCategory, string> = {
   sports_ground: 'Спортивная площадка',
   memorial_cemetery: 'Кладбище / мемориал',
   law_enforcement: 'Правоохранительная / силовая структура',
+  medical_social: 'Медицинское / социальное учреждение',
+  religious: 'Религиозный объект',
 };
 
 const LAW_ENFORCEMENT_NAME_RE =
@@ -60,6 +62,14 @@ const SPORTS_GROUND_NAME_RE =
 const EDUCATION_NAME_RE = /(школ|лицей|гимнази|колледж|техникум|училищ|университет|институт|академи|сош\b|гбоу|мбоу|school|college)/i;
 
 const MEMORIAL_NAME_RE = /(кладбищ|мемориал|памятник|памятн\w*\s*комплекс|братск\w*\s*могил|вечный\s*огонь|обелиск|монумент|склеп|погост|cemetery|memorial)/i;
+
+const MEDICAL_SOCIAL_NAME_RE =
+  /(больниц|поликлиник|диспансер|роддом|родильн\w*\s*дом|медцентр|мед\.?\s*центр|медицинск\w*\s*(центр|учрежден|клиник)|клиник|госпитал|хоспис|интернат|детск\w*\s*дом|дом\s*реб[её]нка|дом\s*престарел|общежити|пансионат|реабилитацион\w*\s*центр|санатори|психоневролог|наркологич|противотуберкул|кожно[- ]?венер|онкодиспансер|женск\w*\s*консультац|hospital|clinic|maternity|dormitory|orphanage|nursing\s*home|hospice)/i;
+
+const VET_OR_EXCLUDED_HEALTH_RE = /(ветеринар|\bвет\.?\b|\bзоо|аптек|оптик|veterinar|pharmacy)/i;
+
+const RELIGIOUS_NAME_RE =
+  /(храм|церков|церкви|собор|часовн|монастыр|мечет|синагог|кост[её]л|кирх|дацан|подворь|молитвенн|дом\s*молитв|приход|епархи|church|cathedral|chapel|mosque|synagogue|monastery|temple)/i;
 
 interface OverpassCoord {
   lat: number;
@@ -191,6 +201,57 @@ function classifyTags(tags: Record<string, string>): RestrictedCategory | null {
     return 'education';
   }
 
+  // 7. Religious buildings & worship sites (churches, mosques, chapels, synagogues, monasteries)
+  if (
+    /^(place_of_worship|monastery)$/.test(amenity) ||
+    /^(church|cathedral|chapel|mosque|synagogue|temple|shrine|monastery|religious)$/.test(building) ||
+    landuse === 'religious' ||
+    /^(monastery|wayside_shrine)$/.test(historic) ||
+    (!tags.shop &&
+      !tags.highway &&
+      amenity !== 'parking' &&
+      amenity !== 'restaurant' &&
+      amenity !== 'cafe' &&
+      amenity !== 'bus_station' &&
+      tags.railway !== 'station' &&
+      RELIGIOUS_NAME_RE.test(nameCombined) &&
+      (Boolean(building) || Boolean(amenity) || Boolean(landuse) || Boolean(historic)))
+  ) {
+    return 'religious';
+  }
+
+  // 8. Medical & social institutions (hospitals, clinics, dispensaries, maternity, orphanages, boarding schools, dormitories)
+  const healthcare = (tags.healthcare || '').toLowerCase();
+  const isExcludedHealthcare =
+    healthcare === 'veterinary' ||
+    healthcare === 'pharmacy' ||
+    healthcare === 'optometrist' ||
+    amenity === 'pharmacy' ||
+    amenity === 'veterinary' ||
+    tags.shop === 'chemist' ||
+    tags.shop === 'optician';
+
+  if (
+    !isExcludedHealthcare &&
+    !VET_OR_EXCLUDED_HEALTH_RE.test(nameCombined) &&
+    (
+      /^(hospital|clinic|doctors|nursing_home|social_facility|hospice|maternity)$/.test(amenity) ||
+      /^(hospital|dormitory)$/.test(building) ||
+      Boolean(social) ||
+      (Boolean(healthcare) &&
+        /^(hospital|clinic|centre|center|doctor|hospice|rehabilitation|dialysis|nursing_home|blood_bank|blood_donation|laboratory|psychotherapist|counselling|midwife|birthing_centre|sanatorium|dentist)$/.test(
+          healthcare
+        )) ||
+      (!tags.shop &&
+        !tags.highway &&
+        amenity !== 'parking' &&
+        (Boolean(building) || Boolean(amenity) || Boolean(office) || Boolean(landuse)) &&
+        MEDICAL_SOCIAL_NAME_RE.test(nameCombined))
+    )
+  ) {
+    return 'medical_social';
+  }
+
   return null;
 }
 
@@ -209,7 +270,9 @@ function summarizeTags(tags: Record<string, string>, category: RestrictedCategor
     else if (pg.includes('balance')) parts.push('балансир');
     else parts.push(`элемент: ${tags.playground}`);
   }
-  if (tags.amenity) parts.push(tags.amenity);
+  if (tags.healthcare) parts.push(`healthcare: ${tags.healthcare}`);
+  else if (tags.social_facility) parts.push(`social: ${tags.social_facility}`);
+  else if (tags.amenity) parts.push(tags.amenity);
   else if (tags.leisure) parts.push(tags.leisure);
   else if (tags.landuse) parts.push(tags.landuse);
   else if (tags.historic) parts.push(tags.historic);
@@ -483,20 +546,21 @@ function buildTagOverpassQuery(bboxes: BoundingBox[]): string {
   for (const bbox of bboxes) {
     const b = `${bbox.south},${bbox.west},${bbox.north},${bbox.east}`;
     statements.push(
-      `  nwr["amenity"~"^(school|college|university|kindergarten|preschool|nursery|childcare|prep_school|music_school|language_school|dancing_school|art_school|training|police|courthouse|prison|grave_yard|dojo|playground|sports_centre|sports_hall|youth_centre)$"](${b});`,
-      `  nwr["building"~"^(school|college|university|kindergarten|military|sports_hall|sports_centre|stadium)$"](${b});`,
-      `  nwr["landuse"~"^(education|cemetery|military|recreation_ground|winter_sports|playground)$"](${b});`,
+      `  nwr["amenity"~"^(school|college|university|kindergarten|preschool|nursery|childcare|prep_school|music_school|language_school|dancing_school|art_school|training|police|courthouse|prison|grave_yard|dojo|playground|sports_centre|sports_hall|youth_centre|hospital|clinic|doctors|nursing_home|social_facility|hospice|maternity|place_of_worship|monastery)$"](${b});`,
+      `  nwr["building"~"^(school|college|university|kindergarten|military|sports_hall|sports_centre|stadium|hospital|dormitory|church|cathedral|chapel|mosque|synagogue|temple|shrine|monastery|religious)$"](${b});`,
+      `  nwr["landuse"~"^(education|cemetery|military|recreation_ground|winter_sports|playground|religious)$"](${b});`,
       `  nwr["leisure"~"^(playground|play_area|pitch|sports_centre|sports_pitch|fitness_station|fitness_centre|track|stadium|ice_rink|sports_hall)$"](${b});`,
       `  nwr["playground"](${b});`,
       `  nwr["playground:theme"](${b});`,
       `  nwr["fitness_station"](${b});`,
       `  nwr["club"="sport"](${b});`,
       `  nwr["sport"](${b});`,
-      `  nwr["historic"~"^(memorial|monument|battlefield|tomb)$"](${b});`,
+      `  nwr["healthcare"~"^(hospital|clinic|centre|center|doctor|hospice|rehabilitation|dialysis|nursing_home|blood_bank|blood_donation|laboratory|psychotherapist|counselling|midwife|birthing_centre|sanatorium|dentist)$"](${b});`,
+      `  nwr["historic"~"^(memorial|monument|battlefield|tomb|monastery|wayside_shrine)$"](${b});`,
       `  nwr["memorial"](${b});`,
       `  nwr["office"="educational_institution"](${b});`,
       `  nwr["education"~"^(school|college|university|kindergarten|centre|academy|tutoring|music_school|language_school|dancing_school)$"](${b});`,
-      `  nwr["social_facility"~"^(day_care|youth_centre|group_home)$"](${b});`,
+      `  nwr["social_facility"](${b});`,
       `  nwr["community_centre"="youth_centre"](${b});`,
       `  nwr["government"~"^(police|security|law_enforcement|intelligence|customs|prosecutor|court|prison|military)$"](${b});`
     );
@@ -518,7 +582,9 @@ function buildNameRegexOverpassQuery(bboxes: BoundingBox[]): string {
     statements.push(
       `  nwr["name"~"МВД|ОВД|ОМВД|УМВД|УВД|ГУВД|ГИБДД|ГАИ|ФСБ|ФСО|УКОН|ФСКН|Росгвард|ОМОН|СОБР|Следственн|Прокурат|Полици|Военком",i](${b});`,
       `  nwr["name"~"детск.*(сад|центр|клуб|студ|развив|школ|кружок|секци|творч|площад|городок|зон)|дет\\.?[[:space:]]*сад|детсад|д/с|мдоу|мбдоу|мадоу|гбдоу|чдоу|кристаллик|игров.*(площад|зон|комплекс|городок)|песочниц|карусел|качел|балансир|seesaw|центр[[:space:]]+развити|развивающ|монтессори|логопед|продл[её]нк|ясли|лицей|гимнази|колледж|кладбищ|мемориал",i](${b});`,
-      `  nwr["name"~"спорт.*площад|спортплощад|спортивн.*(площад|комплекс|центр|зал|корт)|воркаут|workout|турник|тренаж[её]р|баскетбольн|волейбольн|футбольн|хоккейн|корт|стадион|дюсш|сдюсшор|фок|фск|физкультурн|спортзал",i](${b});`
+      `  nwr["name"~"спорт.*площад|спортплощад|спортивн.*(площад|комплекс|центр|зал|корт)|воркаут|workout|турник|тренаж[её]р|баскетбольн|волейбольн|футбольн|хоккейн|корт|стадион|дюсш|сдюсшор|фок|фск|физкультурн|спортзал",i](${b});`,
+      `  nwr["name"~"больниц|поликлиник|диспансер|роддом|родильн|медцентр|мед\\.?[[:space:]]*центр|медицинск.*(центр|учрежден|клиник)|клиник|госпитал|хоспис|интернат|детск.*дом|дом[[:space:]]+реб[её]нка|дом[[:space:]]+престарел|общежити|пансионат|реабилитацион|санатори|психоневролог|наркологич|онкодиспансер|женск.*консультац",i](${b});`,
+      `  nwr["name"~"храм|церков|церкви|собор|часовн|монастыр|мечет|синагог|кост[её]л|кирх|дацан|подворь|молитвенн|дом[[:space:]]+молитв|приход",i](${b});`
     );
   }
 
@@ -803,7 +869,6 @@ const EXCLUDED_ENCLOSING_BUILDING = new Set([
   'detached',
   'terrace',
   'semidetached_house',
-  'dormitory',
   'bungalow',
   'garages',
   'garage',
@@ -956,10 +1021,14 @@ function upgradePlacesWithEnclosingElements(
       /^(playground|play_area|pitch|sports_centre|sports_pitch|fitness_station|fitness_centre|track|stadium|ice_rink|sports_hall)$/.test(
         leisure
       ) ||
-      /^(school|college|university|kindergarten|preschool|nursery|police|courthouse|prison|grave_yard|sports_centre|sports_hall|playground)$/.test(
+      /^(school|college|university|kindergarten|preschool|nursery|police|courthouse|prison|grave_yard|sports_centre|sports_hall|playground|hospital|clinic|doctors|nursing_home|social_facility|hospice|maternity|place_of_worship|monastery)$/.test(
         amenity
       ) ||
-      /^(education|cemetery|military|recreation_ground|winter_sports|playground)$/.test(landuse) ||
+      /^(education|cemetery|military|recreation_ground|winter_sports|playground|religious)$/.test(landuse) ||
+      Boolean(tags.social_facility) ||
+      (Boolean(tags.healthcare) &&
+        tags.healthcare !== 'veterinary' &&
+        tags.healthcare !== 'pharmacy') ||
       /^(fence|wall)$/.test(barrier);
 
     const isAllowedBuilding = Boolean(building);

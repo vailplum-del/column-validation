@@ -5,6 +5,7 @@ import { extractInviteCode } from '../services/links';
 interface LinkRequiredModalProps {
   open: boolean;
   contactNote: string;
+  hideOwnerLogin?: boolean;
   onClose: () => void;
   onActivateCode: (code: string) => Promise<{ ok: boolean; message?: string }>;
   onOwnerSignIn: () => void;
@@ -13,6 +14,7 @@ interface LinkRequiredModalProps {
 export function LinkRequiredModal({
   open,
   contactNote,
+  hideOwnerLogin = false,
   onClose,
   onActivateCode,
   onOwnerSignIn,
@@ -139,19 +141,21 @@ export function LinkRequiredModal({
             </div>
           </form>
 
-          <div className="border-t border-slate-100 pt-3 flex items-center justify-between text-[11px] text-slate-500">
-            <span>Вы владелец сервиса?</span>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOwnerSignIn();
-              }}
-              className="font-medium text-slate-700 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
-            >
-              Войти в управление
-            </button>
-          </div>
+          {!hideOwnerLogin && (
+            <div className="border-t border-slate-100 pt-3 flex items-center justify-between text-[11px] text-slate-500">
+              <span>Вы владелец сервиса?</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOwnerSignIn();
+                }}
+                className="font-medium text-slate-700 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
+              >
+                Войти в управление
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

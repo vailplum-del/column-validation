@@ -648,3 +648,10 @@ export function createDemoPoints(): PolePoint[] {
 
   return points;
 }
+
+export function buildYandexMapsUrl(lat: number, lon: number, zoom = 18): string {
+  const latStr = lat.toFixed(6);
+  const lonStr = lon.toFixed(6);
+  return `https://yandex.ru/maps/?pt=${lonStr},${latStr}&z=${zoom}&l=map`;
+}
+
